@@ -1,0 +1,109 @@
+# Control de Versiones APIs - stack de Docker Swarm (Portainer)
+# Código e imagen: este repositorio (web/Dockerfile). La API de Node sirve también el front.
+# La base es un Firebird que ya corre en otro contenedor/servidor: la API se conecta por FB_HOST:FB_PORT.
+#
+# Variables del stack (Portainer > Stack > Environment variables):
+#   IMAGE              imagen de Docker Hub, ej. usuario/controlversiones-web:1.0.0          (obligatoria)
+#   NODE               constraint de placement, ej. node.hostname==worker98                    (obligatoria)
+#   LOKI_URL           URL de Loki para los logs                                               (obligatoria)
+#   FB_HOST            IP del servidor de Firebird, ej. 192.168.121.178                        (obligatoria)
+#   FB_DATABASE        ruta de la base en ese servidor                                         (obligatoria)
+#   FB_USER            usuario de Firebird                                                     (obligatoria)
+#   FB_PORT            puerto de Firebird                                                      (default 3050)
+#   APP_PORT           puerto publicado en el nodo                                             (default 4310)
+#   COOKIE_SECURE      true solo si se entra por HTTPS (Traefik); por IP:APP_PORT es HTTP       (default false)
+#   CLAVES_HASH        true: claves con bcrypt. false mientras el escritorio use la misma base  (default true)
+#   MIGRAR_AL_ARRANCAR true: aplica las migraciones que falten al arrancar (docs/corte.md)      (default true)
+#   TRAEFIK_NETWORK    red overlay de Traefik                                                  (default traefik)
+#   Solo si se publica con dominio por Traefik:
+#   TRAEFIK_ENABLE=true, DOMAIN, TRAEFIK_ENTRYPOINT (default websecure), TRAEFIK_CERTRESOLVER (default letsencrypt),
+#   COOKIE_SECURE=true y TRUST_PROXY=<subred de TRAEFIK_NETWORK>, ej. 10.0.1.0/24
+#
+# Secrets externos (crear antes del primer deploy): ver deploy/docker/README.md, "Portainer".
+version: "3.9"
+
+services:
+  app:
+    image: ${IMAGE:?Definir IMAGE (ej. usuario/controlversiones-web:1.0.0)}
+    # Modo host: la API ve la IP real de cada PC, que usa el límite de intentos de ingreso (10 por minuto por IP).
+    # Por la malla de ingreso de Swarm todas las PC llegarían con la misma IP y compartirían ese límite.
+    ports:
+      - target: 4310
+        published: ${APP_PORT:-4310}
+        protocol: tcp
+        mode: host
+    environment:
+      NODE_ENV: production
+      HOST: 0.0.0.0
+      PORT: "4310"
+      TZ: America/Argentina/Buenos_Aires
+      FB_HOST: ${FB_HOST:?Definir FB_HOST (IP del servidor de Firebird)}
+      FB_PORT: ${FB_PORT:-3050}
+      FB_DATABASE: ${FB_DATABASE:?Definir FB_DATABASE (ruta de la base en el servidor de Firebird)}
+      FB_USER: ${FB_USER:?Definir FB_USER (usuario de Firebird)}
+      FB_PASSWORD_FILE: /run/secrets/FB_PASSWORD
+      SESSION_KEY_FILE: /run/secrets/SESSION_KEY
+      COOKIE_SECURE: ${COOKIE_SECURE:-false}
+      CLAVES_HASH: ${CLAVES_HASH:-true}
+      MIGRAR_AL_ARRANCAR: ${MIGRAR_AL_ARRANCAR:-true}
+      # Sin Traefik nadie está delante de la API: no se acepta X-Forwarded-For de nadie.
+      TRUST_PROXY: ${TRUST_PROXY:-false}
+      FRONT_DIR: ../front/dist
+      ADJUNTOS_DIR: /datos/adjuntos
+    volumes:
+      # Adjuntos. El placement por NODE mantiene el servicio en el nodo donde está el volumen
+      - controlversiones-adjuntos:/datos/adjuntos
+    secrets:
+      - source: controlversiones_fb_password
+        target: FB_PASSWORD
+      - source: controlversiones_session_key
+        target: SESSION_KEY
+    logging:
+      driver: loki
+      options:
+        loki-url: ${LOKI_URL:?Definir LOKI_URL}
+    networks:
+      - traefik
+    deploy:
+      placement:
+        constraints: ["${NODE:?Definir NODE (ej. node.hostname==worker98)}"]
+      # 1 sola réplica: los adjuntos son un volumen local del nodo
+      replicas: 1
+      update_config:
+        # stop-first: con el puerto en modo host, la versión nueva no puede tomarlo hasta que se libere
+        order: stop-first
+        failure_action: rollback
+        delay: 10s
+      rollback_config:
+        order: stop-first
+      restart_policy:
+        condition: any
+        delay: 10s
+      resources:
+        limits:
+          memory: 512M
+      labels:
+        # Apagado por defecto: se accede por IP:APP_PORT como el resto de los servicios del nodo
+        - traefik.enable=${TRAEFIK_ENABLE:-false}
+        - traefik.http.routers.controlversiones.rule=Host(`${DOMAIN:-controlversiones.local}`)
+        - traefik.http.routers.controlversiones.entrypoints=${TRAEFIK_ENTRYPOINT:-websecure}
+        - traefik.http.routers.controlversiones.tls=true
+        - traefik.http.routers.controlversiones.tls.certresolver=${TRAEFIK_CERTRESOLVER:-letsencrypt}
+        - traefik.http.services.controlversiones.loadbalancer.server.port=4310
+        # Traefik v2 usa traefik.docker.network, v3 usa traefik.swarm.network
+        - traefik.docker.network=${TRAEFIK_NETWORK:-traefik}
+        - traefik.swarm.network=${TRAEFIK_NETWORK:-traefik}
+
+networks:
+  traefik:
+    external: true
+    name: ${TRAEFIK_NETWORK:-traefik}
+
+volumes:
+  controlversiones-adjuntos:
+
+secrets:
+  controlversiones_fb_password:
+    external: true
+  controlversiones_session_key:
+    external: true
