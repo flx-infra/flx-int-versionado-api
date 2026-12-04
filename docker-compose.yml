@@ -35,7 +35,7 @@ services:
     environment:
       NODE_ENV: production
       HOST: 0.0.0.0
-      PORT: "4310"
+      PORT: "${APP_PORT:-4310}:4310"
       TZ: America/Argentina/Buenos_Aires
       FB_HOST: ${FB_HOST:?Definir FB_HOST (IP del servidor de Firebird)}
       FB_PORT: ${FB_PORT:-3050}
