@@ -24,7 +24,7 @@ version: "3.9"
 
 services:
   app:
-    image: ${IMAGE:?Definir IMAGE (ej. usuario/controlversiones-web:1.0.0)}
+    image: fabreguesm/controlversiones-web:1.0.0
     # Modo host: la API ve la IP real de cada PC, que usa el límite de intentos de ingreso (10 por minuto por IP).
     # Por la malla de ingreso de Swarm todas las PC llegarían con la misma IP y compartirían ese límite.
     ports:
