@@ -28,14 +28,11 @@ services:
     # Modo host: la API ve la IP real de cada PC, que usa el límite de intentos de ingreso (10 por minuto por IP).
     # Por la malla de ingreso de Swarm todas las PC llegarían con la misma IP y compartirían ese límite.
     ports:
-      - target: 4310
-        published: ${APP_PORT:-4310}
-        protocol: tcp
-        mode: host
+       - "${APP_PORT:-4310}:4310"
     environment:
       NODE_ENV: production
       HOST: 0.0.0.0
-      PORT: "${APP_PORT:-4310}:4310"
+      PORT: "4310"
       TZ: America/Argentina/Buenos_Aires
       FB_HOST: ${FB_HOST:?Definir FB_HOST (IP del servidor de Firebird)}
       FB_PORT: ${FB_PORT:-3050}
