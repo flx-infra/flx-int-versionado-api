@@ -40,6 +40,7 @@ services:
       FB_USER: ${FB_USER:?Definir FB_USER (usuario de Firebird)}
       FB_PASSWORD_FILE: /run/secrets/FB_PASSWORD
       SESSION_KEY_FILE: /run/secrets/SESSION_KEY
+      HOOK_TOKEN_FILE: /run/secrets/HOOK_TOKEN
       COOKIE_SECURE: ${COOKIE_SECURE:-false}
       CLAVES_HASH: ${CLAVES_HASH:-true}
       MIGRAR_AL_ARRANCAR: ${MIGRAR_AL_ARRANCAR:-true}
@@ -55,12 +56,16 @@ services:
         target: FB_PASSWORD
       - source: controlversiones_session_key
         target: SESSION_KEY
+      - source: controlversiones_hook_token
+        target: HOOK_TOKEN
     logging:
       driver: loki
       options:
         loki-url: ${LOKI_URL:?Definir LOKI_URL}
     networks:
-      - traefik
+      traefik: {}
+      hooks:
+        aliases: [controlversiones-api]
     deploy:
       placement:
         constraints: ["${NODE:?Definir NODE (ej. node.hostname==worker98)}"]
@@ -95,12 +100,17 @@ networks:
   traefik:
     external: true
     name: ${TRAEFIK_NETWORK:-traefik}
-
-volumes:
-  controlversiones-adjuntos:
+  hooks:                              # nuevo
+    name: controlversiones_hooks
+    driver: overlay
+    attachable: true
+    driver_opts:
+      encrypted: "true"
 
 secrets:
   controlversiones_fb_password:
     external: true
   controlversiones_session_key:
+    external: true
+  controlversiones_hook_token:        # nuevo
     external: true
