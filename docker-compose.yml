@@ -100,17 +100,20 @@ networks:
   traefik:
     external: true
     name: ${TRAEFIK_NETWORK:-traefik}
-  hooks:                              # nuevo
+  hooks:
     name: controlversiones_hooks
     driver: overlay
     attachable: true
     driver_opts:
       encrypted: "true"
 
+volumes:
+  controlversiones-adjuntos:
+
 secrets:
   controlversiones_fb_password:
     external: true
   controlversiones_session_key:
     external: true
-  controlversiones_hook_token:        # nuevo
+  controlversiones_hook_token:
     external: true
